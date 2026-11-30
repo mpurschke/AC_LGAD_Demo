@@ -4,10 +4,16 @@
 // Every message starts with this 16-byte header; all fields little-endian,
 // which is the native byte order of Zynq, ZynqMP and x86, so nobody converts.
 
-#include <bit>
 #include <cstdint>
 
+// The RCDAQ plugin includes this file too, and RCDAQ is still built as C++17,
+// so the byte-order check has a C++17 fallback (std::endian is C++20).
+#if __cplusplus >= 202002L
+#include <bit>
 static_assert(std::endian::native == std::endian::little, "the protocol assumes a little-endian host");
+#else
+static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "the protocol assumes a little-endian host");
+#endif
 
 namespace zdaq
 {

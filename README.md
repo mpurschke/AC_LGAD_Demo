@@ -33,8 +33,11 @@ Step 1 (one Zybo Z7-20, tested over JTAG, no Linux yet):
 
 - The board server sends the events over TCP: up to 200,000 events/s from the firmware reach
   a PC without loss.
+- The RCDAQ plugin reads a board as one device; tested so far against the board server with
+  simulated events on a PC: 50,000 events/s with every event accounted for, and a clean
+  message when the board is missing or goes away during a run.
 
-Next: the RCDAQ plugin, then the second board with the clock over HDMI.
+Next: the plugin with the real Zybo, then the second board with the clock over HDMI.
 
 ## Board settings
 
@@ -61,6 +64,7 @@ Next: the RCDAQ plugin, then the second board with the clock over HDMI.
 | `linux/rootfs_files/` | boot scripts for the board: `fpgaload` (bitstream, PL clock), `zdaq-net` (IP from the switches) |
 | `sw/zdaq_dump.cc` | reads registers and events on the board, sets trigger sources and pulser |
 | `sw/server/` | TCP server for the board (simulated or firmware events) and a test client |
+| `rcdaq/` | RCDAQ plugin (`device_aclgad`) and `setup.sh` for a run |
 
 ## Building and testing
 
@@ -71,4 +75,15 @@ cd fw
 bash sim.sh                                              # testbench, ends with "TB PASSED"
 vivado -mode batch -nojournal -nolog -source build.tcl   # out/zdaq.bit, .bit.bin, .xsa, ps7_init.tcl
 xsdb jtag_test.tcl 60                                    # board in JTAG boot mode: soft triggers, then 60 s of button events
+```
+
+RCDAQ plugin (needs `ONLINE_MAIN` pointing at the RCDAQ install):
+
+```
+cd rcdaq; mkdir build; cd build
+sh ../autogen.sh --prefix=$HOME/Claude/zybo_daq_demo/rcdaq/install
+make install
+# with .../rcdaq/install/lib in the rcdaq_server's LD_LIBRARY_PATH:
+bash ../setup.sh                    # fake board: sw/server/zdaq_server --source sim on localhost
+bash ../setup.sh 192.168.80.100     # the Zybo
 ```

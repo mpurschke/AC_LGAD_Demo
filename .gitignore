@@ -17,3 +17,21 @@ sw/zdaq_dump
 sw/server/zdaq_server
 sw/server/zdaq_client
 sw/server/*.arm
+
+# RCDAQ plugin: build and local install directories, autotools output
+rcdaq/build/
+rcdaq/install/
+rcdaq/Makefile.in
+rcdaq/aclocal.m4
+rcdaq/autom4te.cache/
+rcdaq/configure
+rcdaq/config.guess
+rcdaq/config.sub
+rcdaq/compile
+rcdaq/depcomp
+rcdaq/install-sh
+rcdaq/ltmain.sh
+rcdaq/missing
+rcdaq/m4/
+rcdaq/configure~
+rcdaq/sw/
