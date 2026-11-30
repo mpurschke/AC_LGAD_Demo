@@ -33,11 +33,12 @@ Step 1 (one Zybo Z7-20, tested over JTAG, no Linux yet):
 
 - The board server sends the events over TCP: up to 200,000 events/s from the firmware reach
   a PC without loss.
-- The RCDAQ plugin reads a board as one device; tested so far against the board server with
-  simulated events on a PC: 50,000 events/s with every event accounted for, and a clean
-  message when the board is missing or goes away during a run.
+- The RCDAQ plugin reads a board as one device. Tested with the Zybo and its pulser: 1 kHz,
+  50 kHz and 200 kHz (1 million events in 5 s), every trigger accounted for, packet counter
+  without gaps, timestamps exactly one pulser period apart; a clean message when the board
+  is missing or goes away during a run.
 
-Next: the plugin with the real Zybo, then the second board with the clock over HDMI.
+Next: the second board with the clock over HDMI.
 
 ## Board settings
 
