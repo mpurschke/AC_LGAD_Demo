@@ -1,0 +1,77 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          zdaq-server
+# Required-Start:    zdaq-net
+# Default-Start:     5
+# Default-Stop:      0 6
+# Short-Description: Start the DAQ board server (zdaq_server)
+### END INIT INFO
+#
+# Runs after zdaq-net (rc5 S04). Only starts with the DAQ firmware loaded:
+# the axis source reads the PL registers. Settings (source, port) can be
+# changed in /etc/default/zdaq-server, e.g. ARGS="--source sim".
+# Log: /var/log/zdaq_server.log (volatile, gone after a reboot).
+
+DAEMON=/usr/bin/zdaq_server
+ARGS="--source axis"
+[ -r /etc/default/zdaq-server ] && . /etc/default/zdaq-server
+PIDFILE=/var/run/zdaq_server.pid
+LOG=/var/log/zdaq_server.log
+VERSION=0x43C00000
+
+running()
+{
+    [ -r $PIDFILE ] && kill -0 "$(cat $PIDFILE)" 2>/dev/null
+}
+
+case "$1" in
+  start)
+    if running; then
+      echo "zdaq-server: already running (pid $(cat $PIDFILE))"
+      exit 0
+    fi
+    ver=$(devmem $VERSION 32)
+    case "$ver" in
+      0x5A44*) ;;
+      *) echo "zdaq-server: no DAQ firmware loaded (VERSION $ver), not started"; exit 0 ;;
+    esac
+    # exec keeps the pid, so the pid file points at the server itself
+    sh -c "exec $DAEMON $ARGS >> $LOG 2>&1 < /dev/null" &
+    echo $! > $PIDFILE
+    sleep 1
+    if running; then
+      echo "zdaq-server: started $DAEMON $ARGS (pid $(cat $PIDFILE))"
+    else
+      echo "zdaq-server: failed to start, see $LOG"
+      rm -f $PIDFILE
+      exit 1
+    fi
+    ;;
+  stop)
+    if running; then
+      # on SIGTERM the server stops the firmware and closes the connection;
+      # a run in progress is aborted (no END), RCDAQ sees the board go away
+      kill "$(cat $PIDFILE)"
+      for i in 1 2 3 4 5; do running || break; sleep 1; done
+      running && kill -9 "$(cat $PIDFILE)"
+    fi
+    rm -f $PIDFILE
+    ;;
+  restart|reload|force-reload)
+    "$0" stop
+    "$0" start
+    ;;
+  status)
+    if running; then
+      echo "zdaq-server: running (pid $(cat $PIDFILE))"
+    else
+      echo "zdaq-server: not running"
+      exit 3
+    fi
+    ;;
+  *)
+    echo "usage: $0 {start|stop|restart|status}"
+    exit 1
+    ;;
+esac
+exit 0

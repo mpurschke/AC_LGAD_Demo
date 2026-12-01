@@ -62,7 +62,7 @@ Next: the second board with the clock over HDMI.
 | `fw/constr/zybo_z7.xdc` | pins |
 | `fw/build.tcl` | block design (PS7 + PL + event FIFO) and bitstream |
 | `fw/jtag_test.tcl` | test over JTAG with xsdb, without Linux |
-| `linux/rootfs_files/` | boot scripts for the board: `fpgaload` (bitstream, PL clock), `zdaq-net` (IP from the switches) |
+| `linux/rootfs_files/` | boot scripts for the board: `fpgaload` (bitstream, PL clock), `zdaq-net` (IP from the switches), `zdaq-server` (starts the board server) |
 | `sw/zdaq_dump.cc` | reads registers and events on the board, sets trigger sources and pulser |
 | `sw/server/` | TCP server for the board (simulated or firmware events) and a test client |
 | `rcdaq/` | RCDAQ plugin (`device_aclgad`) and `setup.sh` for a run |
