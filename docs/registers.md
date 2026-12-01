@@ -49,30 +49,25 @@ Types 0x0003-0x00FF and 0x8004-0x80FF are free, e.g. for a STATUS query.
 
 ## RCDAQ packet
 
-The plugin (`device_aclgad`) puts each DATA message unchanged into one packet, hit format
-320 (provisional): the 16-byte message header first, then the payload. So the payload
-offsets in the tables above start at byte 16 of the packet data (after the RCDAQ packet
-header, i.e. what `ddump -g -s` prints).
+The plugin (`device_aclgad`) puts the payload of each DATA message unchanged into one
+packet, hit format 320 (provisional); the message header is not stored. So the packet data
+(after the RCDAQ packet header, i.e. what `ddump -g -s` prints) is:
 
 | Word (`iValue`) | Byte | Contents |
 |----:|----:|----------|
-| 0 | 0 | message header: magic 0x5A444151 |
-| 1 | 4 | message header: 0x80100001 = type DATA (bits 31..16), version 1 (bits 15..0) |
-| 2 | 8 | message header: payload length in bytes (36) |
-| 3 | 12 | message header: sequence number (1 for the first event; the ACK was 0) |
-| 4 | 16 | run number |
-| 5 | 20 | board id |
-| 6 | 24 | firmware event: length in bytes (28) |
-| 7 | 28 | timestamp bits 31..0 |
-| 8 | 32 | timestamp bits 63..32 |
-| 9 | 36 | packet counter |
-| 10..12 | 40..48 | 0xFEEDC0DE, 0xDECAFBAD, 0xF0F0F0F0 |
+| 0 | 0 | run number |
+| 1 | 4 | board id |
+| 2 | 8 | firmware event: length in bytes (28) |
+| 3 | 12 | timestamp bits 31..0 |
+| 4 | 16 | timestamp bits 63..32 |
+| 5 | 20 | packet counter |
+| 6..8 | 24..32 | 0xFEEDC0DE, 0xDECAFBAD, 0xF0F0F0F0 |
 
-The packet is 18 words: 4 words of packet header, these 13 words, one padding word.
+The packet is 14 words: 4 words of packet header, these 9 words, one padding word.
 Timestamp in user code (`iValue` returns int, so go through u32 to avoid sign extension):
 
 ```
-uint64_t ts = (uint64_t(uint32_t(p->iValue(8))) << 32) | uint32_t(p->iValue(7));   // 8 ns ticks
+uint64_t ts = (uint64_t(uint32_t(p->iValue(4))) << 32) | uint32_t(p->iValue(3));   // 8 ns ticks
 ```
 
 ## Firmware registers

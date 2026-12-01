@@ -243,8 +243,8 @@ int daq_device_aclgad::put_data(const int etype, int *adr, const int length)
         return 0;
     }
 
-    // the subevent holds the message unchanged: 16-byte header, then the payload
-    // (run number, board id, firmware event)
+    // the subevent holds the message payload unchanged (run number, board id,
+    // firmware event); the message header was only needed to read the message
     subevtdata_ptr sevt = (subevtdata_ptr) adr;
     sevt->sub_length = SEVTHEADERLENGTH;
     sevt->sub_id = m_subeventid;
@@ -253,11 +253,9 @@ int daq_device_aclgad::put_data(const int etype, int *adr, const int length)
     sevt->reserved[0] = 0;
     sevt->reserved[1] = 0;
 
-    char *d = (char *) &sevt->data;
-    memcpy(d, &h, sizeof h);
-    memcpy(d + sizeof h, _payload.data(), h.length);
+    memcpy(&sevt->data, _payload.data(), h.length);
 
-    int len = (sizeof h + h.length) / 4;
+    int len = h.length / 4;
     sevt->sub_padding = len % 2;
     len += len % 2;
     sevt->sub_length += len;
@@ -330,8 +328,8 @@ int daq_device_aclgad::max_length(const int etype) const
     {
         return 0;
     }
-    // subevent header + message header + largest payload + padding, in words
-    return SEVTHEADERLENGTH + int(sizeof(Header) + MAX_DATA_BYTES) / 4 + 1;
+    // subevent header + largest payload + padding, in words
+    return SEVTHEADERLENGTH + int(MAX_DATA_BYTES / 4) + 1;
 }
 
 void daq_device_aclgad::identify(std::ostream &os) const

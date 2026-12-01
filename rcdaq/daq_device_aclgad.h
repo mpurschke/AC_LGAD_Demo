@@ -4,7 +4,7 @@
 // RCDAQ device for one board of the AC-LGAD demo (Zybo now, ZCU106 later),
 // read out over TCP with the protocol in spec.md section 4.
 //   init()     connect, START(run number), wait for the ACK
-//   put_data() one DATA message = one event, copied into the subevent unchanged
+//   put_data() one DATA message = one event, its payload copied into the subevent unchanged
 //   endrun()   STOP, read up to END, print the board's counts, close
 // The board is set up beforehand (trigger sources etc.); this device only
 // starts and stops the data flow.
