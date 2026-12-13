@@ -63,21 +63,47 @@ Pins from the Digilent master XDC, the same on Z7-10 and Z7-20:
   the consumer waits for MMCM `locked`.
 
 **SYNC:** a single-clock pulse that zeroes the timestamp counter on both boards.
-- The provider issues it when it receives START and applies it to its own counter in
-  the same clock cycle on which it would arrive at the consumer. Before that, it is
-  delayed by the measured latency (step 5 of the test plan).
+- The provider issues it when it receives START, applies it to its own counter at once
+  and forwards it over d0. The consumer's counter is zeroed L clocks later (L = cable
+  and I/O latency). There is no delay or phase correction in the firmware: the real
+  system will always have such offsets, so they are measured and corrected offline
+  (section 6, end).
 - The consumer must already be armed by then. So RCDAQ must start the consumer(s)
   before the provider: the consumer devices are defined first in the RCDAQ setup.
   **(check)** that RCDAQ calls `init()` in the order the devices were defined.
 - Each board flags whether it has seen a SYNC since START (DATA frame flags, ACK).
 
-**TRIGGER:**
-- The trigger is generated in, or comes into, the provider and is forwarded over d1.
-  The consumer sees it a fixed number of clocks later.
-- The latency is constant and is measured once. From then on, equal timestamps on the
-  two boards (after the offset correction) mean the same trigger.
-- Trigger sources on the provider: an internal pulser (fixed period or pseudo-random,
-  for the demo), a Pmod input, or BTN0. A register selects the source.
+**TRIGGER:** each board stamps a trigger when it sees it; nothing is compensated in
+the firmware. Sources per board (TRIG_SRC mask): buttons, Pmod JE1, internal pulser
+(fixed period or pseudo-random), soft trigger, and on the consumer also HDMI d1.
+Three scenarios:
+
+1. **Trigger over HDMI.** The provider's trigger (any of its sources) is forwarded over
+   d1. SYNC and TRIGGER take the same path, so the latency L cancels to first order:
+   both boards give nearly the same timestamp for the same trigger. What remains is
+   the skew between d0 and d1 and where each is sampled, expected 0 or ±1 clock.
+2. **Selective triggers.** As 1, but the provider decides per trigger where it goes:
+   - a "local" and a "forward" enable bit,
+   - for each path an optional prescale or random-drop fraction (LFSR against a
+     threshold), so the two event streams differ in a controlled way,
+   - the consumer can also trigger on its own sources (its pulser, buttons, JE1).
+   The event numbers on the two boards then differ; only the timestamp matches events.
+3. **External pulse on both Pmods.** A pulse generator (the scope's generator output)
+   goes to JE1 on both boards with equal cable lengths; HDMI carries only clock and SYNC.
+   The trigger reaches both boards at the same time, but the consumer's counter was
+   zeroed L clocks late, so its timestamp is about L lower: this scenario shows L
+   directly. Each board catches the pulse through its own synchronizer (2 flip-flops,
+   edge detect), which adds ±1 clock per board.
+   - The pulse: 0 to 3.3 V (JE1 is LVCMOS33, no protection), at least ~20 ns wide.
+     A 50 ohm generator setting into the high-impedance input doubles the amplitude.
+   - Needs a firmware change: today buttons, JE1 and the pulser act only on the clock
+     master (docs/registers.md).
+
+The offset between the boards is constant within a run but can change at every power
+cycle or MMCM relock (the lock phase against the incoming data differs), so it is found
+per run offline. If d0 or d1 happens to be sampled near its edge, the offset can flip
+between two neighbouring values within a run, so the matching uses a window of ±1 to 2
+clocks.
 
 ## 3. Firmware per board (PL)
 
@@ -95,7 +121,9 @@ Crossing into the AXI clock domain:
 - AXI-Stream data FIFO with independent clocks, into an AXI-Stream FIFO (`axi_fifo_mm_s`)
   on M_AXI_GP0.
 - Plus a small AXI-Lite register block:
-  - control: enable, FIFO clear, counter clear, trigger source, pulser period
+  - control: enable, FIFO clear, counter clear, trigger source mask, pulser period,
+    trigger routing on the provider (local/forward enable, prescale or drop fraction
+    per path)
   - status: role, MMCM locked, SYNC seen
   - counters: triggers seen, events written, events dropped
   - firmware version, board ID
@@ -266,7 +294,11 @@ Device arguments: event type, subevent ID, IP, port, trigger flag.
 
 Combining the boards: each board is its own subevent in the same RCDAQ event stream.
 The two boards' events for the same trigger have equal timestamps after the offset
-correction, so they can be matched offline. Doing that in the event builder is for later.
+correction, so they can be matched offline. The offset is found per run from the data:
+a histogram of the timestamp difference between neighbouring events of the two boards
+shows a sharp peak (one or two neighbouring bins). Matching then uses that offset with a
+window of ±1 to 2 clocks. Event numbers are not used for matching (they differ in
+scenario 2). Doing this in the event builder is for later.
 
 ## 7. Test plan
 
@@ -279,16 +311,21 @@ correction, so they can be matched offline. Doing that in the event builder is f
    and the payload pattern, provoke drops by running fast with RCDAQ throttled.
 4. **Clock over HDMI:** the consumer locks to the provider's clock. Check MMCM
    `locked`, and pull the cable to see what happens.
-5. **SYNC and TRIGGER latency:** both boards in RCDAQ, the pulser on the provider. The
-   timestamp difference for the same event number must be constant for the whole run.
-   Measure it once and put it into the provider's SYNC delay.
-6. **ZCU106:** new PL and `DmaSource` (the ZCU106 firmware). The server's protocol code
+5. **Trigger scenario 1 (HDMI):** both boards in RCDAQ, the pulser on the provider.
+   The offline timestamp difference must sit in one peak (expected 0 or ±1) for the
+   whole run. Repeat after power cycles to see how the offset moves.
+6. **Trigger scenario 3 (external pulse on both JE1):** the scope's pulse generator,
+   equal cables. The offset now shows the HDMI latency L.
+7. **Trigger scenario 2 (selective):** forward/local prescale and random drop; check
+   that the offline matching finds exactly the triggers both boards saw.
+8. **ZCU106:** new PL and `DmaSource` (the ZCU106 firmware). The server's protocol code
    and the RCDAQ plugin stay unchanged.
 
 ## 8. Open questions
 
 - Does RCDAQ call `init()` in the order the devices were defined (needed for the SYNC order)?
-- A second Z7-20 available? (one bitstream with the role on a switch vs. two builds)
+- Second Z7-20 ordered (2026-12-13, "mostly the same hardware"): check its revision
+  against the master XDC (HDMI, switch, Pmod pins) before loading our bitstream.
 - Port number, maximum frame size, payload size for the demo.
 - Should the BUSY go back over a second HDMI cable, or is "drop and count" enough for the demo?
 - What the ZCU106 firmware will deliver (DMA type, driver), so that `DmaSource` can be
