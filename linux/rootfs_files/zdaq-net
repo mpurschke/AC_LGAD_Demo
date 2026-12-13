@@ -7,8 +7,9 @@
 ### END INIT INFO
 #
 # Runs after fpgaload (rc5 S03): the switches are PL pins, so the board id can
-# only be read once the bitstream is loaded. The address is added next to the
-# one from DHCP, so the board stays reachable on the home LAN as well.
+# only be read once the bitstream is loaded. This is the board's only address:
+# /etc/network/interfaces has "iface eth0 inet manual" (no DHCP), so this script
+# also brings the link up.
 # Board id = bits 5..4 of the STATUS register at 0x43C00008.
 
 IF=eth0
@@ -26,6 +27,7 @@ case "$1" in
     id=$(( (st >> 4) & 3 ))
     master=$(( st & 1 ))
     addr=192.168.80.$((100 + id))
+    ip link set $IF up
     ip -4 addr flush dev $IF label $IF:daq 2>/dev/null
     ip addr add $addr/24 dev $IF label $IF:daq
     echo "zdaq-net: board id $id, clock master $master, $addr on $IF"
