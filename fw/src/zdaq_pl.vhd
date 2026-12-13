@@ -86,7 +86,7 @@ entity zdaq_pl is
 end entity;
 
 architecture rtl of zdaq_pl is
-  constant VERSION : std_logic_vector(31 downto 0) := x"5A440003";
+  constant VERSION : std_logic_vector(31 downto 0) := x"5A440004";
 
   attribute X_INTERFACE_INFO : string;
   attribute X_INTERFACE_PARAMETER : string;
@@ -175,7 +175,7 @@ begin
 
   eg_i : entity work.evt_gen
     port map (clk => clk_ts, rst => rst_ts, clear => clear_ts, enable => enable_ts,
-              trig => trig,
+              trig => trig, board_id => sw_db(1 downto 0),
               m_axis_tdata => m_axis_tdata, m_axis_tvalid => m_axis_tvalid,
               m_axis_tready => m_axis_tready, m_axis_tlast => m_axis_tlast,
               trig_count => trig_cnt, evt_count => evt_cnt, drop_count => drop_cnt,

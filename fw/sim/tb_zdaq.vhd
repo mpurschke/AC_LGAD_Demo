@@ -116,28 +116,30 @@ begin
                ", expected " & integer'image(expect) severity failure;
     end procedure;
 
-    -- wait for one complete event (7 words) and check it; returns its timestamp
+    -- wait for one complete event (8 words) and check it; returns its timestamp
     procedure check_event(num : natural; ts : out unsigned(63 downto 0)) is
-      type tags_t is array (4 to 6) of std_logic_vector(31 downto 0);
+      type tags_t is array (5 to 7) of std_logic_vector(31 downto 0);
       constant TAGS : tags_t := (x"FEEDC0DE", x"DECAFBAD", x"F0F0F0F0");
     begin
       for t in 1 to 100000 loop
-        exit when nw >= rd + 7;
+        exit when nw >= rd + 8;
         wait until rising_edge(ts_clk);
       end loop;
-      assert nw >= rd + 7 report "event " & integer'image(num) & " did not arrive" severity failure;
-      assert unsigned(words(rd)) = 28 report "event " & integer'image(num) & ": length word wrong" severity failure;
-      ts := unsigned(words(rd+2)) & unsigned(words(rd+1));
-      assert unsigned(words(rd+3)) = num
-        report "packet counter: got " & integer'image(to_integer(unsigned(words(rd+3)))) &
+      assert nw >= rd + 8 report "event " & integer'image(num) & " did not arrive" severity failure;
+      assert unsigned(words(rd)) = 32 report "event " & integer'image(num) & ": length word wrong" severity failure;
+      assert words(rd+1) = (31 downto 2 => '0') & sw(1 downto 0)
+        report "event " & integer'image(num) & ": board id wrong" severity failure;
+      ts := unsigned(words(rd+3)) & unsigned(words(rd+2));
+      assert unsigned(words(rd+4)) = num
+        report "packet counter: got " & integer'image(to_integer(unsigned(words(rd+4)))) &
                ", expected " & integer'image(num) severity failure;
-      for i in 4 to 6 loop
+      for i in 5 to 7 loop
         assert words(rd+i) = TAGS(i) report "event " & integer'image(num) & ": tag word " & integer'image(i) & " wrong" severity failure;
       end loop;
-      for i in 0 to 6 loop
-        assert (lastw(rd+i) = '1') = (i = 6) report "event " & integer'image(num) & ": TLAST misplaced" severity failure;
+      for i in 0 to 7 loop
+        assert (lastw(rd+i) = '1') = (i = 7) report "event " & integer'image(num) & ": TLAST misplaced" severity failure;
       end loop;
-      rd := rd + 7;
+      rd := rd + 8;
     end procedure;
 
     procedure press(i : natural; hold : time) is
@@ -164,7 +166,7 @@ begin
     end loop;
     assert v(1) = '1' report "MMCM did not lock" severity failure;
 
-    check_reg(16#00#, 16#5A440003#, "VERSION");
+    check_reg(16#00#, 16#5A440004#, "VERSION");
     check_reg(16#14#, 3, "TRIG_SRC default");
     check_reg(16#28#, 125_000, "PULSE_PERIOD default");
     check_reg(16#10#, 1_250_000, "TRAIN_PERIOD default");

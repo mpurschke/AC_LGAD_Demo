@@ -243,8 +243,8 @@ int daq_device_aclgad::put_data(const int etype, int *adr, const int length)
         return 0;
     }
 
-    // the subevent holds the message payload unchanged (run number, board id,
-    // firmware event); the message header was only needed to read the message
+    // the subevent holds the message payload, i.e. the firmware event, unchanged;
+    // the message header was only needed to read the message
     subevtdata_ptr sevt = (subevtdata_ptr) adr;
     sevt->sub_length = SEVTHEADERLENGTH;
     sevt->sub_id = m_subeventid;

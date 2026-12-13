@@ -213,11 +213,9 @@ void Server::stop()
 
 bool Server::send_event(const std::vector<uint32_t> &e)
 {
-    Header h {MAGIC, VERSION, DATA, uint32_t(4 * (2 + e.size())), tx_seq++};
+    Header h {MAGIC, VERSION, DATA, uint32_t(4 * e.size()), tx_seq++};
     const uint32_t *hw = reinterpret_cast<const uint32_t *>(&h);
     batch.insert(batch.end(), hw, hw + sizeof h / 4);
-    batch.push_back(run);
-    batch.push_back(src.board_id());
     batch.insert(batch.end(), e.begin(), e.end());
     frames++;
     return batch.size() < BATCH_WORDS || flush();

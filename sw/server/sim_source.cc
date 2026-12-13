@@ -70,7 +70,7 @@ void SimSource::generate()
             continue;
         }
         uint64_t ts = uint64_t((n_trig + 1) * CLOCK_HZ / rate);
-        queue.push_back({4 * EVENT_WORDS, uint32_t(ts), uint32_t(ts >> 32), uint32_t(n_trig),
+        queue.push_back({4 * EVENT_WORDS, id, uint32_t(ts), uint32_t(ts >> 32), uint32_t(n_trig),
                          TAG0, TAG1, TAG2});
     }
 }

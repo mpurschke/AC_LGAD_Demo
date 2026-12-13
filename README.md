@@ -25,9 +25,10 @@ Step 1 (one Zybo Z7-20, tested over JTAG, no Linux yet):
   is full is dropped and counted, the trigger logic never waits.
 - Tested on the board: 5 presses of BTN0 gave exactly 5 events; holding BTN1 for 2.3 s gave
   235 events, all exactly 10.000 ms apart, no drops.
-- Event payload, 7 words of 32 bit: length in bytes (28), 64-bit timestamp (low word first),
-  packet counter (= trigger number, so a dropped trigger shows as a gap), and the fixed tags
-  0xFEEDC0DE, 0xDECAFBAD, 0xF0F0F0F0.
+- Event payload, 8 words of 32 bit, all written by the firmware: length of the whole event
+  in bytes (32), board id, 64-bit timestamp (low word first), packet counter (= trigger
+  number, so a dropped trigger shows as a gap), and the fixed tags 0xFEEDC0DE, 0xDECAFBAD,
+  0xF0F0F0F0. The board software passes it on unchanged.
 - Linux (PetaLinux 2024.2) on the board loads the bitstream at boot, takes the IP address
   from the switches, and `sw/zdaq_dump` reads the events through /dev/mem.
 

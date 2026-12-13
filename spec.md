@@ -150,7 +150,7 @@ server (section 5).
 | Offset | Type   | Field    | Meaning                                         |
 |-------:|--------|----------|-------------------------------------------------|
 | 0      | u32    | magic    | 0x5A444151                                      |
-| 4      | u16    | version  | protocol version, 1                             |
+| 4      | u16    | version  | protocol version, 2 (1 had run number and board id in front of the DATA payload) |
 | 6      | u16    | type     | message type, see 4.2                           |
 | 8      | u32    | length   | payload bytes after this header, multiple of 4  |
 | 12     | u32    | seq      | per-direction message counter, from 0 per connection |
@@ -190,18 +190,20 @@ run uses what it finds.
 
 ### 4.3 DATA payload (one frame = one trigger = one RCDAQ event)
 
+The payload is the firmware event, unchanged. The board software adds nothing, so it
+can be written straight to memory (later: DMA on the ZCU106).
+
 | Offset | Type   | Field                                                  |
 |-------:|--------|--------------------------------------------------------|
-| 0      | u32    | run number                                             |
-| 4      | u32    | board ID                                               |
-| 8      | u32[7] | the firmware event, unchanged:                         |
-|        |        | length of the event in bytes (28)                      |
-|        |        | timestamp, u64, 125 MHz ticks (low word first)         |
-|        |        | packet counter = trigger number (a drop leaves a gap)  |
-|        |        | tags 0xFEEDC0DE, 0xDECAFBAD, 0xF0F0F0F0                |
+| 0      | u32    | length of the whole event in bytes (32)                |
+| 4      | u32    | board ID (switches)                                    |
+| 8      | u64    | timestamp, 125 MHz ticks (low word first)              |
+| 16     | u32    | packet counter = trigger number (a drop leaves a gap)  |
+| 20     | u32[3] | tags 0xFEEDC0DE, 0xDECAFBAD, 0xF0F0F0F0                |
 
-The firmware event carries its own length, so a later firmware with more data words
-needs no protocol change. Drops are not flagged per event; they show as gaps in the
+There is no run number in the event: RCDAQ keeps it, so it can't contradict a second
+copy on the board. The firmware event carries its own length, so a later firmware with
+more data words needs no protocol change. Drops are not flagged per event; they show as gaps in the
 packet counter, and END reports the total.
 
 ### 4.4 Sequence
@@ -283,10 +285,10 @@ Device arguments: event type, subevent ID, IP, port, trigger flag.
   - the 16-byte header, then exactly `length` bytes, looping over partial `recv()`s
     (TCP has no message boundaries, unlike the UDP datagrams in the H2GCROC3 plugin);
   - `SO_RCVTIMEO` about 1 s, so a frame that stops halfway can't hang RCDAQ;
-  - check magic, length against `max_length()`, run number;
+  - check magic, length against `max_length()`;
   - `recv()` = 0 → the board closed the connection → broken, with a message;
-  - copy header plus payload into the subevent unchanged, with a new hitformat number
-    for the decoder.
+  - copy the payload (the firmware event) into the subevent unchanged, with a new
+    hitformat number for the decoder.
 - `endrun()`: send STOP, read and discard until END (timeout about 2 s), print the
   counts (triggers seen, sent, dropped), close the connection.
 - C++: same standard as RCDAQ itself. As long as RCDAQ still has to build under C++17,

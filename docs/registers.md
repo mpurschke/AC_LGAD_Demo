@@ -1,6 +1,6 @@
 # Messages, registers and commands
 
-Quick reference for firmware version 0x5A440003 and protocol version 1. The full design is in
+Quick reference for firmware version 0x5A440004 and protocol version 2. The full design is in
 [spec.md](../spec.md).
 
 ## TCP messages
@@ -10,7 +10,7 @@ Every message starts with a 16-byte header, all fields little-endian:
 | Offset | Type | Field |
 |-------:|------|-------|
 | 0 | u32 | magic 0x5A444151 |
-| 4 | u16 | protocol version, 1 |
+| 4 | u16 | protocol version, 2 |
 | 6 | u16 | message type (below) |
 | 8 | u32 | payload length in bytes, a multiple of 4 |
 | 12 | u32 | sequence number, per direction, from 0 per connection |
@@ -22,7 +22,7 @@ Every message starts with a 16-byte header, all fields little-endian:
 | 0x8001 | ACK | board → RCDAQ | u32 run, u32 board id, u32 firmware version, u32 status (bit0 clock master, bit1 MMCM locked) |
 | 0x8002 | ERROR | board → RCDAQ | u32 code (1 protocol, 2 state, 3 data source), text padded with NULs |
 | 0x8003 | END | board → RCDAQ | u32 run, u32 reserved, u64 triggers, u64 events sent, u64 dropped |
-| 0x8010 | DATA | board → RCDAQ | u32 run, u32 board id, then the firmware event (below) |
+| 0x8010 | DATA | board → RCDAQ | the firmware event (below), unchanged |
 
 **Mode of operation:** RCDAQ does not configure the board. Its plugin only starts the
 data flow in `init()` (START) and ends it in `endrun()` (STOP), the same way the H2GCROC3
@@ -35,39 +35,42 @@ Types 0x0003-0x00FF and 0x8004-0x80FF are free, e.g. for a STATUS query.
 
 ## Firmware event
 
-7 words of 32 bit:
+8 words of 32 bit, all written by the firmware; the board software adds nothing:
 
 | Word | Contents |
 |-----:|----------|
-| 0 | length of the event in bytes (28) |
-| 1 | timestamp bits 31..0 (125 MHz ticks since clear) |
-| 2 | timestamp bits 63..32 |
-| 3 | packet counter = trigger number (a dropped trigger leaves a gap) |
-| 4 | 0xFEEDC0DE |
-| 5 | 0xDECAFBAD |
-| 6 | 0xF0F0F0F0 |
+| 0 | length of the whole event in bytes (32) |
+| 1 | board id (SW1..0) |
+| 2 | timestamp bits 31..0 (125 MHz ticks since clear) |
+| 3 | timestamp bits 63..32 |
+| 4 | packet counter = trigger number (a dropped trigger leaves a gap) |
+| 5 | 0xFEEDC0DE |
+| 6 | 0xDECAFBAD |
+| 7 | 0xF0F0F0F0 |
+
+No run number: RCDAQ keeps it. Firmware before 0x5A440004 had 7 words (no board id; the
+server added run number and board id) and is refused by `zdaq_server`.
 
 ## RCDAQ packet
 
 The plugin (`device_aclgad`) puts the payload of each DATA message unchanged into one
 packet, hit format 320 (provisional); the message header is not stored. So the packet data
-(after the RCDAQ packet header, i.e. what `ddump -g -s` prints) is:
+(after the RCDAQ packet header, i.e. what `ddump -g -s` prints) is the firmware event:
 
 | Word (`iValue`) | Byte | Contents |
 |----:|----:|----------|
-| 0 | 0 | run number |
+| 0 | 0 | length in bytes (32) |
 | 1 | 4 | board id |
-| 2 | 8 | firmware event: length in bytes (28) |
-| 3 | 12 | timestamp bits 31..0 |
-| 4 | 16 | timestamp bits 63..32 |
-| 5 | 20 | packet counter |
-| 6..8 | 24..32 | 0xFEEDC0DE, 0xDECAFBAD, 0xF0F0F0F0 |
+| 2 | 8 | timestamp bits 31..0 |
+| 3 | 12 | timestamp bits 63..32 |
+| 4 | 16 | packet counter |
+| 5..7 | 20..28 | 0xFEEDC0DE, 0xDECAFBAD, 0xF0F0F0F0 |
 
-The packet is 14 words: 4 words of packet header, these 9 words, one padding word.
+The packet is 12 words: 4 words of packet header and these 8 words, no padding.
 Timestamp in user code (`iValue` returns int, so go through u32 to avoid sign extension):
 
 ```
-uint64_t ts = (uint64_t(uint32_t(p->iValue(4))) << 32) | uint32_t(p->iValue(3));   // 8 ns ticks
+uint64_t ts = (uint64_t(uint32_t(p->iValue(3))) << 32) | uint32_t(p->iValue(2));   // 8 ns ticks
 ```
 
 ## Firmware registers
@@ -76,7 +79,7 @@ Base address 0x43C0_0000. Times are in clocks of the shared 125 MHz clock (8 ns)
 
 | Offset | Name | Access | Contents |
 |-------:|------|--------|----------|
-| 0x00 | VERSION | RO | 0x5A440003 |
+| 0x00 | VERSION | RO | 0x5A440004 |
 | 0x04 | CONTROL | RW | bit0 enable; bit1 clear (write 1: zero timestamp, numbers, counters; reads 0) |
 | 0x08 | STATUS | RO | bit0 clock master (SW3), bit1 MMCM locked, bits 5..4 board id (SW1..0), bit8 enabled, bit9 drops since clear |
 | 0x0C | INPUTS | RO | bits 3..0 switches, bits 11..8 buttons (raw) |

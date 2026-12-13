@@ -14,8 +14,8 @@
 // the ARM cross compiler that comes with Vitis:
 //   arm-linux-gnueabihf-g++ -std=c++20 -O2 -Wall -Wextra -static -o zdaq_dump zdaq_dump.cc
 //
-// Event: 7 words, length in bytes (28), timestamp low, high, packet counter,
-// 0xFEEDC0DE, 0xDECAFBAD, 0xF0F0F0F0.
+// Event: 8 words, length in bytes (32), board id, timestamp low, high,
+// packet counter, 0xFEEDC0DE, 0xDECAFBAD, 0xF0F0F0F0.
 
 #include <cstdint>
 #include <cstdio>
@@ -91,20 +91,20 @@ bool quiet = false;
 bool show(const std::vector<uint32_t> &w, uint64_t &prev_ts)
 {
     static const uint32_t tags[3] = {0xFEEDC0DE, 0xDECAFBAD, 0xF0F0F0F0};
-    bool ok = w.size() == 7 && w[0] == 4 * w.size();
+    bool ok = w.size() == 8 && w[0] == 4 * w.size();
     uint64_t ts = 0;
     for (int i = 0; ok && i < 3; i++)
     {
-        ok = w[4 + i] == tags[i];
+        ok = w[5 + i] == tags[i];
     }
     if (quiet && ok)
     {
         return true;
     }
-    if (w.size() >= 4)
+    if (w.size() >= 5)
     {
-        ts = (uint64_t(w[2]) << 32) | w[1];
-        printf("event %8u  ts %15llu  (%.6f s)", w[3], (unsigned long long) ts, ts / 125.0e6);
+        ts = (uint64_t(w[3]) << 32) | w[2];
+        printf("event %8u  ts %15llu  (%.6f s)", w[4], (unsigned long long) ts, ts / 125.0e6);
         if (prev_ts)
         {
             printf("  +%.3f ms", (ts - prev_ts) / 125.0e3);
@@ -185,7 +185,19 @@ int main(int argc, char *argv[])
     }
     if (clear)
     {
-        fifo[F_RDFR] = 0xA5;
+        // stop, and reset until nothing more arrived for 1 ms; a reset that cuts a
+        // packet leaves the FIFO's length register out of step (see the server)
+        reg[R_CONTROL] = 0;
+        for (int i = 0; i < 20; i++)
+        {
+            usleep(1000);
+            bool empty = fifo[F_RDFO] == 0;
+            fifo[F_RDFR] = 0xA5;
+            if (empty && i > 0)
+            {
+                break;
+            }
+        }
         reg[R_CONTROL] = 3;        // enable + clear
         usleep(1000);
     }

@@ -10,17 +10,20 @@ use ieee.numeric_std.all;
 -- sending the previous event (or the FIFO behind it is full), the trigger is
 -- dropped and counted. The trigger logic itself never waits.
 --
--- The packet counter is the trigger number, so a dropped trigger leaves a gap
--- and events from two boards with the same number belong to the same trigger.
+-- The packet counter is the trigger number, so a dropped trigger leaves a gap.
+-- Events of two boards are matched by timestamp, not by this number (the boards
+-- may see different triggers).
 --
--- Event, 7 words of 32 bit (TLAST on the last one), little-endian as seen by the PS:
---   0: length of the event in bytes (28)
---   1: timestamp bits 31..0
---   2: timestamp bits 63..32
---   3: packet counter (trigger number)
---   4: 0xFEEDC0DE
---   5: 0xDECAFBAD
---   6: 0xF0F0F0F0
+-- Event, 8 words of 32 bit (TLAST on the last one), little-endian as seen by the PS.
+-- It is the complete event: the board software passes it on unchanged.
+--   0: length of the event in bytes, all words (32)
+--   1: board id (switches SW1..0)
+--   2: timestamp bits 31..0
+--   3: timestamp bits 63..32
+--   4: packet counter (trigger number)
+--   5: 0xFEEDC0DE
+--   6: 0xDECAFBAD
+--   7: 0xF0F0F0F0
 entity evt_gen is
   port (
     clk        : in  std_logic;
@@ -28,6 +31,7 @@ entity evt_gen is
     clear      : in  std_logic;                   -- zero timestamp, numbers, counters
     enable     : in  std_logic;
     trig       : in  std_logic;
+    board_id   : in  std_logic_vector(1 downto 0);
 
     m_axis_tdata  : out std_logic_vector(31 downto 0);
     m_axis_tvalid : out std_logic;
@@ -48,13 +52,14 @@ architecture rtl of evt_gen is
   signal drop_cnt  : unsigned(31 downto 0) := (others => '0');
   signal drop_any  : std_logic := '0';
 
-  constant LAST_W : natural := 6;
+  constant LAST_W : natural := 7;
   signal sending : std_logic := '0';
   signal widx    : natural range 0 to LAST_W := 0;   -- word index in the event
 
   -- values latched at the trigger
   signal l_ts    : unsigned(63 downto 0) := (others => '0');
   signal l_num   : unsigned(31 downto 0) := (others => '0');
+  signal l_board : std_logic_vector(1 downto 0) := (others => '0');
 
   signal tlast : std_logic;
 begin
@@ -92,6 +97,7 @@ begin
             widx    <= 0;
             l_ts    <= ts;
             l_num   <= trig_cnt;
+            l_board <= board_id;
           else
             drop_cnt <= drop_cnt + 1;
             drop_any <= '1';
@@ -103,11 +109,12 @@ begin
 
   with widx select m_axis_tdata <=
     std_logic_vector(to_unsigned(4 * (LAST_W + 1), 32)) when 0,
-    std_logic_vector(l_ts(31 downto 0))                 when 1,
-    std_logic_vector(l_ts(63 downto 32))                when 2,
-    std_logic_vector(l_num)                             when 3,
-    x"FEEDC0DE"                                         when 4,
-    x"DECAFBAD"                                         when 5,
+    (31 downto 2 => '0') & l_board                      when 1,
+    std_logic_vector(l_ts(31 downto 0))                 when 2,
+    std_logic_vector(l_ts(63 downto 32))                when 3,
+    std_logic_vector(l_num)                             when 4,
+    x"FEEDC0DE"                                         when 5,
+    x"DECAFBAD"                                         when 6,
     x"F0F0F0F0"                                         when others;
 
   m_axis_tvalid <= sending;

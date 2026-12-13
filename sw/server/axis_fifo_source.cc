@@ -74,6 +74,11 @@ AxisFifoSource::AxisFifoSource()
         err = "no DAQ firmware loaded";
         return;
     }
+    if (v < MIN_FIRMWARE)
+    {
+        err = "firmware too old (no board id in the event), need 0x5A440004 or later";
+        return;
+    }
     id = (reg[R_STATUS] >> 4) & 3;
 }
 
@@ -100,8 +105,22 @@ int AxisFifoSource::start(uint32_t)
     {
         return -1;
     }
-    reg[R_CONTROL] = 0;                     // stop, then throw away anything left over
-    fifo[F_RDFR] = 0xA5;
+    // Stop, then throw away anything left over. The FIFO must not be reset while an
+    // event is still coming in from the clock-crossing FIFO: the cut packet puts the
+    // length register (RLR) out of step with the data for good. Both FIFOs hold 4096
+    // words, so after a reset the clock-crossing FIFO can fill this one up again.
+    // Reset until nothing more arrived for 1 ms; that last reset cuts nothing.
+    reg[R_CONTROL] = 0;
+    for (int i = 0; i < 20; i++)
+    {
+        usleep(1000);
+        bool quiet = fifo[F_RDFO] == 0;
+        fifo[F_RDFR] = 0xA5;
+        if (quiet && i > 0)
+        {
+            break;
+        }
+    }
     reg[R_CONTROL] = CTL_ENABLE | CTL_CLEAR;   // zero timestamp, numbers, counters; enable
     n_sent = 0;
     id = (reg[R_STATUS] >> 4) & 3;
@@ -134,6 +153,10 @@ int AxisFifoSource::read_event(std::vector<uint32_t> &ev)
     for (uint32_t i = 0; i < n; i++)
     {
         ev[i] = fifo[F_RDFD];
+    }
+    if (ev[0] != bytes)
+    {
+        return -1;                          // length word disagrees with RLR: out of step
     }
     n_sent++;
     return int(n);

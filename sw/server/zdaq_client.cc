@@ -68,15 +68,23 @@ struct Check
     void event(const std::vector<uint32_t> &p)
     {
         events++;
-        if (p.size() != 2 + EVENT_WORDS || p[0] != run || p[1] != board || p[2] != 4 * EVENT_WORDS ||
-            p[6] != TAG0 || p[7] != TAG1 || p[8] != TAG2)
+        if (p.size() != EVENT_WORDS || p[0] != 4 * EVENT_WORDS || p[1] != board ||
+            p[5] != TAG0 || p[6] != TAG1 || p[7] != TAG2)
         {
             bad++;
-            fprintf(stderr, "bad DATA frame (%zu words)\n", p.size());
+            if (bad <= 3)                   // the first few in full, then only counted
+            {
+                fprintf(stderr, "bad DATA frame (%zu words):", p.size());
+                for (auto w : p)
+                {
+                    fprintf(stderr, " %08x", w);
+                }
+                fprintf(stderr, "\n");
+            }
             return;
         }
-        uint64_t ts = (uint64_t(p[4]) << 32) | p[3];
-        int64_t cnt = p[5];
+        uint64_t ts = (uint64_t(p[3]) << 32) | p[2];
+        int64_t cnt = p[4];
         if (cnt != last_counter + 1)        // also catches drops before the first event
         {
             gaps++;

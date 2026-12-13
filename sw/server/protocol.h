@@ -18,7 +18,7 @@ static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "the protocol assumes a
 namespace zdaq
 {
 constexpr uint32_t MAGIC       = 0x5A444151;     // "QADZ" in memory
-constexpr uint16_t VERSION     = 1;
+constexpr uint16_t VERSION     = 2;     // 2: DATA = firmware event only
 constexpr uint32_t MAX_PAYLOAD = 1 << 20;        // bytes
 constexpr int      DEFAULT_PORT = 5555;
 
@@ -40,7 +40,7 @@ constexpr uint16_t STOP  = 0x0002;   // no payload
 constexpr uint16_t ACK   = 0x8001;   // u32 run, u32 board id, u32 firmware version, u32 status
 constexpr uint16_t ERROR = 0x8002;   // u32 code, text padded with NULs to a multiple of 4
 constexpr uint16_t END   = 0x8003;   // u32 run, u32 reserved, u64 triggers, u64 sent, u64 dropped
-constexpr uint16_t DATA  = 0x8010;   // u32 run, u32 board id, then the firmware event unchanged
+constexpr uint16_t DATA  = 0x8010;   // the firmware event, unchanged
 
 // ACK status bits
 constexpr uint32_t ST_MASTER = 1u << 0;   // this board is the clock master
@@ -51,9 +51,11 @@ constexpr uint32_t E_PROTOCOL = 1;   // bad header, unknown type, bad length
 constexpr uint32_t E_STATE    = 2;   // START while running, STOP while not running
 constexpr uint32_t E_SOURCE   = 3;   // the data source failed
 
-// Firmware event (7 words): length in bytes (28), timestamp low, high,
-// packet counter (= trigger number), and three fixed tags.
-constexpr uint32_t EVENT_WORDS = 7;
+// Firmware event (8 words): length in bytes of the whole event (32), board id,
+// timestamp low, high, packet counter (= trigger number), and three fixed tags.
+// Firmware versions before 0x5A440004 had no board id word and are refused.
+constexpr uint32_t EVENT_WORDS = 8;
+constexpr uint32_t MIN_FIRMWARE = 0x5A440004;
 constexpr uint32_t TAG0 = 0xFEEDC0DE;
 constexpr uint32_t TAG1 = 0xDECAFBAD;
 constexpr uint32_t TAG2 = 0xF0F0F0F0;
