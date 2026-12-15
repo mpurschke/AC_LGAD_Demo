@@ -1,4 +1,4 @@
-# Two-Zybo DAQ demo, step 1 (one board): PS7 + zdaq_pl + event FIFO.
+# Two-Zybo DAQ demo: PS7 + zdaq_pl + event FIFO; HDMI clock, SYNC and trigger.
 #
 #   vivado -mode batch -nojournal -nolog -source build.tcl
 #
@@ -71,7 +71,19 @@ create_bd_port -dir I -from 3 -to 0 sw
 create_bd_port -dir I je_trig
 create_bd_port -dir O -from 3 -to 0 led
 foreach p {led6_r led6_g led6_b eth_rst_b} { create_bd_port -dir O $p }
-foreach p {sysclk btn sw je_trig led led6_r led6_g led6_b eth_rst_b} {
+create_bd_port -dir O hdmi_tx_clk_p
+create_bd_port -dir O hdmi_tx_clk_n
+create_bd_port -dir O -from 1 -to 0 hdmi_tx_p
+create_bd_port -dir O -from 1 -to 0 hdmi_tx_n
+create_bd_port -dir I hdmi_tx_hpd
+create_bd_port -dir I hdmi_rx_clk_p
+create_bd_port -dir I hdmi_rx_clk_n
+create_bd_port -dir I -from 1 -to 0 hdmi_rx_p
+create_bd_port -dir I -from 1 -to 0 hdmi_rx_n
+create_bd_port -dir O hdmi_rx_hpd
+foreach p {sysclk btn sw je_trig led led6_r led6_g led6_b eth_rst_b
+           hdmi_tx_clk_p hdmi_tx_clk_n hdmi_tx_p hdmi_tx_n hdmi_tx_hpd
+           hdmi_rx_clk_p hdmi_rx_clk_n hdmi_rx_p hdmi_rx_n hdmi_rx_hpd} {
     connect_bd_net [get_bd_ports $p] [get_bd_pins zdaq/$p]
 }
 

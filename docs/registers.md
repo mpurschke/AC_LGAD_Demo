@@ -79,19 +79,27 @@ Base address 0x43C0_0000. Times are in clocks of the shared 125 MHz clock (8 ns)
 
 | Offset | Name | Access | Contents |
 |-------:|------|--------|----------|
-| 0x00 | VERSION | RO | 0x5A440004 |
-| 0x04 | CONTROL | RW | bit0 enable; bit1 clear (write 1: zero timestamp, numbers, counters; reads 0) |
-| 0x08 | STATUS | RO | bit0 clock master (SW3), bit1 MMCM locked, bits 5..4 board id (SW1..0), bit8 enabled, bit9 drops since clear |
+| 0x00 | VERSION | RO | 0x5A440005 |
+| 0x04 | CONTROL | RW | bit0 enable; bit1 clear (write 1: zero timestamp, numbers, counters, and on the clock master send a SYNC over HDMI; reads 0) |
+| 0x08 | STATUS | RO | bit0 clock master (SW3), bit1 MMCM locked, bits 5..4 board id (SW1..0), bit8 enabled, bit9 drops since clear, bit10 SYNC seen since clear (master: sent), bit11 HDMI TX hot plug (a receiver is connected) |
 | 0x0C | INPUTS | RO | bits 3..0 switches, bits 11..8 buttons (raw) |
 | 0x10 | TRAIN_PERIOD | RW | spacing of the BTN1 train (default 1,250,000 = 10 ms) |
-| 0x14 | TRIG_SRC | RW | trigger sources: bit0 buttons, bit1 Pmod JE1, bit2 pulser (default 0x3) |
+| 0x14 | TRIG_SRC | RW | trigger sources: bit0 buttons, bit1 Pmod JE1, bit2 pulser, bit3 HDMI (consumer) (default 0xB) |
 | 0x18 | TRIG_COUNT | RO | triggers while enabled |
 | 0x1C | EVT_COUNT | RO | events written into the FIFO |
 | 0x20 | DROP_COUNT | RO | triggers dropped because the FIFO was full |
-| 0x24 | SOFT_TRIG | WO | any write: one trigger (works on a consumer too) |
+| 0x24 | SOFT_TRIG | WO | any write: one trigger |
 | 0x28 | PULSE_PERIOD | RW | spacing of the pulser (default 125,000 = 1 kHz) |
+| 0x2C | FWD | RW | bit0 clock master: forward its triggers over HDMI d1 (default 1) |
 
-Buttons, JE1 and the pulser act only on the clock master; the soft trigger always works.
+All trigger sources work on every board; TRIG_SRC decides. A trigger on the clock master
+(any source, soft trigger included) is forwarded to the consumer while FWD bit0 is set, and
+the consumer takes it if TRIG_SRC bit3 is set.
+
+HDMI (firmware 0x5A440005): clock master TX to consumer RX. The clock pair carries the
+master's shared clock, d0 the SYNC and d1 the triggers, both as toggles (each change is one
+SYNC or trigger). The consumer's MMCM runs from the cable; it is reset whenever SW3 changes
+and every 10 ms while it is not locked, so a cable plugged in later is picked up.
 The event FIFO (`axi_fifo_mm_s`) is at 0x43C1_0000.
 
 ## Board controls

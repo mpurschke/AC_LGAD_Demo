@@ -1,13 +1,14 @@
 // zdaq_dump: read the DAQ demo registers and events on the Zybo through /dev/mem.
 // First step towards the board server; run as root.
 //
-//   zdaq_dump [-c] [-s n] [-w seconds] [-p period_ms] [-m mask] [-f pulser_hz] [-q]
+//   zdaq_dump [-c] [-s n] [-w seconds] [-p period_ms] [-m mask] [-f pulser_hz] [-F 0|1] [-q]
 //     -c     enable and clear (zero timestamp, counters), empty the FIFO
 //     -s n   fire n soft triggers
 //     -w s   print events for s seconds (default 0: only what is in the FIFO now)
 //     -p ms  set the BTN1 train period
-//     -m m   trigger sources: bit0 buttons, bit1 Pmod JE1, bit2 pulser
+//     -m m   trigger sources: bit0 buttons, bit1 Pmod JE1, bit2 pulser, bit3 HDMI (consumer)
 //     -f hz  set the pulser rate (switch it on with -m 4 or similar)
+//     -F 0|1 clock master: forward its triggers over HDMI (default 1)
 //     -q     no line per event, only the summary
 //
 // Build (static, so it does not depend on the libraries in the board's image), e.g. with
@@ -44,6 +45,7 @@ constexpr int R_TRIGS   = 0x18 / 4;
 constexpr int R_EVTS    = 0x1C / 4;
 constexpr int R_DROPS   = 0x20 / 4;
 constexpr int R_SOFT    = 0x24 / 4;
+constexpr int R_FWD     = 0x2C / 4;
 
 // axi_fifo_mm_s registers (word index)
 constexpr int F_RDFR = 0x18 / 4;   // write 0xA5: reset RX FIFO
@@ -133,8 +135,9 @@ int main(int argc, char *argv[])
     int period_ms = -1;
     int mask = -1;
     double pulser_hz = -1;
+    int fwd = -1;
     int c;
-    while ((c = getopt(argc, argv, "cs:w:p:m:f:q")) != -1)
+    while ((c = getopt(argc, argv, "cs:w:p:m:f:F:q")) != -1)
     {
         switch (c)
         {
@@ -144,9 +147,10 @@ int main(int argc, char *argv[])
         case 'p': period_ms = atoi(optarg); break;
         case 'm': mask = int(strtol(optarg, nullptr, 0)); break;
         case 'f': pulser_hz = atof(optarg); break;
+        case 'F': fwd = atoi(optarg); break;
         case 'q': quiet = true; break;
         default:
-            fprintf(stderr, "usage: %s [-c] [-s n] [-w seconds] [-p period_ms] [-m mask] [-f pulser_hz] [-q]\n",
+            fprintf(stderr, "usage: %s [-c] [-s n] [-w seconds] [-p period_ms] [-m mask] [-f pulser_hz] [-F 0|1] [-q]\n",
                     argv[0]);
             return 1;
         }
@@ -170,6 +174,11 @@ int main(int argc, char *argv[])
     uint32_t st = reg[R_STATUS];
     printf("VERSION 0x%08x  board id %u  clock master %u  MMCM locked %u  enabled %u  inputs 0x%03x\n",
            ver, (st >> 4) & 3, st & 1, (st >> 1) & 1, (st >> 8) & 1, reg[R_INPUTS]);
+    if (ver >= 0x5A440005)
+    {
+        printf("HDMI: SYNC seen %u  TX hot plug %u  forward triggers %u\n", (st >> 10) & 1, (st >> 11) & 1,
+               reg[R_FWD] & 1);
+    }
 
     if (period_ms >= 0)
     {
@@ -178,6 +187,10 @@ int main(int argc, char *argv[])
     if (pulser_hz > 0)
     {
         reg[R_PULSE] = uint32_t(125.0e6 / pulser_hz + 0.5);
+    }
+    if (fwd >= 0)
+    {
+        reg[R_FWD] = uint32_t(fwd != 0);
     }
     if (mask >= 0)
     {

@@ -2,26 +2,26 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
--- Trigger sources on the clock master:
+-- Trigger sources (on every board; the mask decides which are used):
 --   btn_single : one trigger per press (rising edge of the debounced button)
 --   btn_train  : a trigger at the press, then one every TRAIN clocks while held
 --   ext_in     : hardware trigger from a Pmod pin (asynchronous), one per rising edge,
 --                8 ns resolution, 3 clocks latency (2 synchronizer stages + edge)
 --   pulser     : one trigger every PULSE clocks while enabled
+--   hdmi       : one-clock pulse, a trigger forwarded by the clock master over HDMI
+--                (only ever set on a consumer)
 --   soft       : one-clock pulse from a register write, for tests
--- src_mask selects the sources: bit0 buttons, bit1 ext_in, bit2 pulser.
--- Buttons, ext_in and the pulser only act when allow = '1' (this board is the
--- clock master); on a consumer the triggers will come over the cable instead.
+-- src_mask selects the sources: bit0 buttons, bit1 ext_in, bit2 pulser, bit3 hdmi.
 -- The soft trigger always works.
 entity trig_gen is
   port (
     clk          : in  std_logic;
     rst          : in  std_logic;
-    allow        : in  std_logic;
-    src_mask     : in  std_logic_vector(2 downto 0);
+    src_mask     : in  std_logic_vector(3 downto 0);
     btn_single   : in  std_logic;                 -- debounced, synchronous
     btn_train    : in  std_logic;                 -- debounced, synchronous
     ext_in       : in  std_logic;                 -- asynchronous, from the pad
+    hdmi         : in  std_logic;                 -- synchronous pulse
     soft         : in  std_logic;
     train_period : in  unsigned(31 downto 0);     -- clocks, 0 is taken as 1
     pulse_period : in  unsigned(31 downto 0);     -- clocks, 0 is taken as 1
@@ -79,7 +79,7 @@ begin
       end if;
 
       -- pulser: the first trigger one period after it is switched on
-      pulse_on <= src_mask(2) and allow;
+      pulse_on <= src_mask(2);
       if rst = '1' or pulse_on = '0' then
         if pulse_period > 1 then
           pcnt <= pulse_period - 1;
@@ -95,8 +95,9 @@ begin
         pcnt <= pcnt - 1;
       end if;
 
-      trig_r <= (allow and not rst and
-                 ((t_btn and src_mask(0)) or (e2 and not e3 and src_mask(1)) or t_pls))
+      trig_r <= (not rst and
+                 ((t_btn and src_mask(0)) or (e2 and not e3 and src_mask(1)) or t_pls or
+                  (hdmi and src_mask(3))))
                 or soft;
     end if;
   end process;

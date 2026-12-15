@@ -1,4 +1,4 @@
-## Zybo Z7-20 (pins the same on the Z7-10), two-board DAQ demo, step 1.
+## Zybo Z7-20 (pins the same on the Z7-10), two-board DAQ demo.
 ## Pins from Digilent's Zybo-Z7-Master.xdc (github.com/Digilent/digilent-xdc, MIT license)
 
 ## 125 MHz system clock
@@ -33,6 +33,34 @@ set_property -dict { PACKAGE_PIN M17 IOSTANDARD LVCMOS33 } [get_ports led6_b]
 
 ## Ethernet PHY reset; must be driven high when Linux uses the network
 set_property -dict { PACKAGE_PIN E17 IOSTANDARD LVCMOS33 } [get_ports eth_rst_b]
+
+## HDMI: clock master TX -> consumer RX. Clock = shared clock, d0 = SYNC, d1 = TRIGGER.
+## Plain DC levels on the TMDS pairs, no TMDS coding; d2 unused.
+set_property -dict { PACKAGE_PIN H16 IOSTANDARD TMDS_33 } [get_ports hdmi_tx_clk_p]
+set_property -dict { PACKAGE_PIN H17 IOSTANDARD TMDS_33 } [get_ports hdmi_tx_clk_n]
+set_property -dict { PACKAGE_PIN D19 IOSTANDARD TMDS_33 } [get_ports {hdmi_tx_p[0]}]
+set_property -dict { PACKAGE_PIN D20 IOSTANDARD TMDS_33 } [get_ports {hdmi_tx_n[0]}]
+set_property -dict { PACKAGE_PIN C20 IOSTANDARD TMDS_33 } [get_ports {hdmi_tx_p[1]}]
+set_property -dict { PACKAGE_PIN B20 IOSTANDARD TMDS_33 } [get_ports {hdmi_tx_n[1]}]
+set_property -dict { PACKAGE_PIN E18 IOSTANDARD LVCMOS33 } [get_ports hdmi_tx_hpd]
+
+set_property -dict { PACKAGE_PIN U18 IOSTANDARD TMDS_33 } [get_ports hdmi_rx_clk_p]
+set_property -dict { PACKAGE_PIN U19 IOSTANDARD TMDS_33 } [get_ports hdmi_rx_clk_n]
+set_property -dict { PACKAGE_PIN V20 IOSTANDARD TMDS_33 } [get_ports {hdmi_rx_p[0]}]
+set_property -dict { PACKAGE_PIN W20 IOSTANDARD TMDS_33 } [get_ports {hdmi_rx_n[0]}]
+set_property -dict { PACKAGE_PIN T20 IOSTANDARD TMDS_33 } [get_ports {hdmi_rx_p[1]}]
+set_property -dict { PACKAGE_PIN U20 IOSTANDARD TMDS_33 } [get_ports {hdmi_rx_n[1]}]
+set_property -dict { PACKAGE_PIN W19 IOSTANDARD LVCMOS33 } [get_ports hdmi_rx_hpd]
+
+create_clock -name hdmi_rx_clk -period 8.000 [get_ports hdmi_rx_clk_p]
+## the MMCM runs from one input or the other, never both
+set_clock_groups -physically_exclusive \
+    -group [get_clocks -include_generated_clocks sysclk] \
+    -group [get_clocks -include_generated_clocks hdmi_rx_clk]
+## SYNC / TRIGGER are sampled at an unknown phase (synchronizer inside), the TX side
+## leaves through ODDRs
+set_false_path -from [get_ports {hdmi_rx_p[*] hdmi_rx_n[*] hdmi_tx_hpd}]
+set_false_path -to   [get_ports {hdmi_tx_clk_* hdmi_tx_p[*] hdmi_tx_n[*] hdmi_rx_hpd}]
 
 ## Buttons, switches and LEDs are asynchronous to everything (synchronized inside)
 set_false_path -from [get_ports {btn[*] sw[*] je_trig}]

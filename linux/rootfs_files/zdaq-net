@@ -3,7 +3,7 @@
 # Provides:          zdaq-net
 # Required-Start:    fpgaload
 # Default-Start:     5
-# Short-Description: Add the DAQ address 192.168.80.100 + board id (SW1..0) to eth0
+# Short-Description: Set the DAQ address 192.168.80.100 + board id (SW1..0) and MAC on eth0
 ### END INIT INFO
 #
 # Runs after fpgaload (rc5 S03): the switches are PL pins, so the board id can
@@ -11,6 +11,9 @@
 # /etc/network/interfaces has "iface eth0 inet manual" (no DHCP), so this script
 # also brings the link up.
 # Board id = bits 5..4 of the STATUS register at 0x43C00008.
+# MAC: every board boots with the same PetaLinux default MAC, so it is set
+# here too, locally administered, with the IP address in the last 4 bytes:
+# 02:00:c0:a8:50:64 for 192.168.80.100, :65 for .101, ...
 
 IF=eth0
 STATUS=0x43C00008
@@ -27,10 +30,13 @@ case "$1" in
     id=$(( (st >> 4) & 3 ))
     master=$(( st & 1 ))
     addr=192.168.80.$((100 + id))
+    mac=$(printf "02:00:c0:a8:50:%02x" $((100 + id)))
+    ip link set $IF down
+    ip link set $IF address $mac
     ip link set $IF up
     ip -4 addr flush dev $IF label $IF:daq 2>/dev/null
     ip addr add $addr/24 dev $IF label $IF:daq
-    echo "zdaq-net: board id $id, clock master $master, $addr on $IF"
+    echo "zdaq-net: board id $id, clock master $master, $addr, MAC $mac on $IF"
     ;;
   stop)
     ip -4 addr flush dev $IF label $IF:daq 2>/dev/null

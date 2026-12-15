@@ -4,7 +4,8 @@ use ieee.numeric_std.all;
 
 -- Timestamp counter and event builder, all on the shared clock.
 --
--- 64-bit timestamp, zeroed by clear (later by SYNC from the clock master).
+-- 64-bit timestamp, zeroed by clear and, on a consumer, by the SYNC from the
+-- clock master (sync zeroes only the timestamp).
 -- Each trigger while enabled gets the next trigger number. If the builder is
 -- free, the trigger becomes an event on the AXI-Stream output; if it is still
 -- sending the previous event (or the FIFO behind it is full), the trigger is
@@ -29,6 +30,7 @@ entity evt_gen is
     clk        : in  std_logic;
     rst        : in  std_logic;
     clear      : in  std_logic;                   -- zero timestamp, numbers, counters
+    sync       : in  std_logic;                   -- zero the timestamp only
     enable     : in  std_logic;
     trig       : in  std_logic;
     board_id   : in  std_logic_vector(1 downto 0);
@@ -77,7 +79,11 @@ begin
         sending   <= '0';
         widx      <= 0;
       else
-        ts <= ts + 1;
+        if sync = '1' then
+          ts <= (others => '0');
+        else
+          ts <= ts + 1;
+        end if;
 
         -- send the current event
         if sending = '1' and m_axis_tready = '1' then
