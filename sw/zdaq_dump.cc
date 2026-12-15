@@ -3,6 +3,8 @@
 //
 //   zdaq_dump [-c] [-s n] [-w seconds] [-p period_ms] [-m mask] [-f pulser_hz] [-F 0|1] [-q]
 //     -c     enable and clear (zero timestamp, counters), empty the FIFO
+//            Without -c, events are only read when the board is not enabled: during a
+//            run they belong to zdaq_server. Settings (-m, -f, -p, -F, -s) always work.
 //     -s n   fire n soft triggers
 //     -w s   print events for s seconds (default 0: only what is in the FIFO now)
 //     -p ms  set the BTN1 train period
@@ -224,7 +226,14 @@ int main(int argc, char *argv[])
     int nev = 0;
     int bad = 0;
     double t_end = now() + watch;
-    do
+    // While a run is active, zdaq_server owns the FIFO: reading here would take its
+    // events away (or split one between the two readers). Settings still work.
+    bool running = !clear && ((st >> 8) & 1);
+    if (running)
+    {
+        printf("run active (enabled): not reading events, they belong to zdaq_server (-c takes over)\n");
+    }
+    else do
     {
         auto w = get_event(fifo);
         if (w.empty())
